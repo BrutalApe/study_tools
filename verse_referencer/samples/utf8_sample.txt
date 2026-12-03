@@ -1,0 +1,2 @@
+A UTF-8 file with “curly quotes,” an en dash range and God’s love:
+John 3:16–18 and Rom 8:28–30.

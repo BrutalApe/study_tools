@@ -1,0 +1,35 @@
+*__pycache__*
+*.toc
+*.pyc
+*.pyz
+# Build output (contains local user paths) - share the .exe as a GitHub Release instead
+greek_analysis_tool/build/greek_analysis_tool/
+greek_analysis_tool/dist/
+
+# Bible text downloaded from API.Bible (NASB95 is copyrighted; don't republish)
+verse_referencer/bibles/cache/
+
+# Each user's own settings and highlights
+settings.json
+highlights.json
+highlights.json.damaged-*
+*.damaged
+
+# Scraped comparison data (not openly licensed)
+greek_analysis_tool/data/*.csv
+greek_analysis_tool/data/*_compare.json
+
+# Errors logged when started with Start Bible Study.bat
+error_log.txt
+
+# Large source data, not needed to run the program:
+# - STEPBible files the database is built from (users download the built database;
+#   get fresh copies from https://github.com/STEPBible/STEPBible-Data to rebuild)
+greek_analysis_tool/build/source/
+# - the raw ASV download (asv.json is made from it; see convert_vpl.py).
+#   Its about page is kept for the source and copyright note.
+verse_referencer/bibles/asv_src/*
+!verse_referencer/bibles/asv_src/eng-asv_about.htm
+
+# The Greek word database: users download it with Setup (first_run/)
+greek_analysis_tool/data/nt.sqlite

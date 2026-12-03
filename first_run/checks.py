@@ -1,0 +1,254 @@
+"""
+checks.py - what the Setup window checks and does. No tkinter here, so every
+function can be tested on its own.
+
+The Greek word database (about 47 MB) isn't kept in git. It can be:
+  * downloaded as a zip from the project's GitHub Release (DOWNLOAD below),
+    checked against its SHA-256 checksum so a broken download is never used
+  * built here from the STEPBible source files, in a copy that has them
+    (they aren't in git either; the maintainer uses this to make the zip)
+The API.Bible key is kept in the user's Windows environment variables (the
+same place "setx" writes), never in a file in this folder.
+"""
+
+import hashlib
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+import zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+GREEK = os.path.join(ROOT, "greek_analysis_tool")
+DB_PATH = os.path.join(GREEK, "data", "nt.sqlite")
+BUILD_SCRIPT = os.path.join(GREEK, "build", "build_db.py")
+SOURCE_FILES = [os.path.join(GREEK, "build", "source", name) for name in
+                ("TAGNT_Mat-Jhn.txt", "TAGNT_Act-Rev.txt", "TEGMC.txt")]
+
+# Where to download the database, and what it must look like. Written by
+# make_release_zip.py; upload the zip it makes to a GitHub Release.
+DOWNLOAD_INFO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "database.json")
+
+KEY_NAME = "APIBIBLE_KEY"
+NASB95_ID = "b8ee27bcd1cae43a-01"     # API.Bible's ID for the NASB 1995
+SETTING_DONE = "setup_done"
+SETTING_TRANSLATION = "verse_referencer.translation"
+
+
+# --------------------------------------------------------------------------
+# The Greek word database
+# --------------------------------------------------------------------------
+
+def database_ok(path=DB_PATH):
+    """(True, message) if the database is there and can be read, else
+    (False, the reason)."""
+    if not os.path.exists(path):
+        return False, "Not installed."
+    try:
+        db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        try:
+            words = db.execute("SELECT COUNT(*) FROM words").fetchone()[0]
+            books = db.execute("SELECT COUNT(*) FROM books").fetchone()[0]
+        finally:
+            db.close()
+    except sqlite3.Error as e:
+        return False, f"The file is there but can't be read ({e})."
+    if books != 27 or words < 100_000:
+        return False, f"The file is incomplete ({books} books, {words:,} words)."
+    return True, f"Installed ({words:,} words)."
+
+
+def download_info():
+    """{"url": ..., "sha256": ..., "size": ...} or None if not set up yet."""
+    try:
+        with open(DOWNLOAD_INFO, encoding="utf-8") as f:
+            info = json.load(f)
+        return info if info.get("url") and info.get("sha256") else None
+    except (OSError, ValueError):
+        return None
+
+
+class DownloadError(Exception):
+    """Downloading or installing failed. The message is written for the user."""
+
+
+def download_database(progress=None, cancelled=None, info=None, dest=DB_PATH):
+    """Download the database zip, check it, and install it at dest.
+
+    progress(done_bytes, total_bytes) is called as it goes, and cancelled()
+    is asked between chunks (return True to stop). Runs in a background
+    thread, so neither may touch widgets. Raises DownloadError."""
+    info = info or download_info()
+    if not info:
+        raise DownloadError("This copy of the program doesn't say where to download "
+                            "the database from (first_run/database.json is missing).")
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    folder = os.path.dirname(dest)
+    zip_fd, zip_path = tempfile.mkstemp(suffix=".zip", dir=folder)
+    db_fd, db_path = tempfile.mkstemp(suffix=".sqlite", dir=folder)
+    os.close(db_fd)
+    try:
+        digest = hashlib.sha256()
+        try:
+            with os.fdopen(zip_fd, "wb") as out, \
+                    urllib.request.urlopen(info["url"], timeout=30) as resp:
+                total = int(resp.headers.get("Content-Length") or info.get("size") or 0)
+                done = 0
+                while True:
+                    if cancelled and cancelled():
+                        raise DownloadError("Download cancelled.")
+                    chunk = resp.read(256 * 1024)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+                    digest.update(chunk)
+                    done += len(chunk)
+                    if progress:
+                        progress(done, total)
+        except urllib.error.HTTPError as e:
+            raise DownloadError(f"The download server said HTTP {e.code}. "
+                                "Please try again later.") from None
+        except OSError as e:
+            reason = getattr(e, "reason", e)
+            raise DownloadError(f"Couldn't download the database ({reason}). "
+                                "Check the internet connection and try again.") from None
+        if digest.hexdigest() != info["sha256"].lower():
+            raise DownloadError("The downloaded file doesn't match its checksum, so it "
+                                "wasn't installed (it may be damaged). Please try again.")
+        try:
+            with zipfile.ZipFile(zip_path) as z, z.open("nt.sqlite") as src, \
+                    open(db_path, "wb") as out:
+                while chunk := src.read(1024 * 1024):
+                    out.write(chunk)
+        except (zipfile.BadZipFile, KeyError, OSError) as e:
+            raise DownloadError(f"The downloaded zip couldn't be unpacked ({e}).") from None
+        ok, message = database_ok(db_path)
+        if not ok:
+            raise DownloadError(f"The downloaded database isn't usable: {message}")
+        os.replace(db_path, dest)           # only now replace anything already there
+    finally:
+        for path in (zip_path, db_path):
+            if os.path.exists(path):
+                os.remove(path)
+
+
+def sources_present():
+    return all(os.path.exists(p) for p in SOURCE_FILES)
+
+
+def build_database():
+    """Build the database from the STEPBible source files (takes a few
+    seconds). Returns build_db.py's output. Raises DownloadError on failure."""
+    if not sources_present():
+        raise DownloadError("The STEPBible source files aren't in "
+                            "greek_analysis_tool\\build\\source.")
+    python = sys.executable
+    if python.lower().endswith("pythonw.exe"):          # started with pyw
+        python = python[:-len("pythonw.exe")] + "python.exe"
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # no console flashing up
+    result = subprocess.run([python, BUILD_SCRIPT], cwd=GREEK, capture_output=True,
+                            text=True, encoding="utf-8", errors="replace",
+                            creationflags=flags)
+    output = (result.stdout + result.stderr).strip()
+    if result.returncode != 0:
+        raise DownloadError("Building the database failed:\n" + output[-1500:])
+    ok, message = database_ok()
+    if not ok:
+        raise DownloadError(f"The database was built but isn't usable: {message}")
+    return output
+
+
+# --------------------------------------------------------------------------
+# The API.Bible key
+# --------------------------------------------------------------------------
+
+def _saved_key():
+    """The key saved in the user's Windows environment variables, which this
+    program doesn't see in os.environ until it's restarted."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
+            return winreg.QueryValueEx(k, KEY_NAME)[0]
+    except (ImportError, OSError):
+        return ""
+
+
+def api_key():
+    return os.environ.get(KEY_NAME) or _saved_key()
+
+
+def save_api_key(key):
+    """Save the key for this program and every program started from now on.
+    An empty key removes it."""
+    import ctypes
+    import winreg
+    key = key.strip()
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0,
+                        winreg.KEY_SET_VALUE) as k:
+        if key:
+            winreg.SetValueEx(k, KEY_NAME, 0, winreg.REG_SZ, key)
+        else:
+            try:
+                winreg.DeleteValue(k, KEY_NAME)
+            except FileNotFoundError:
+                pass
+    # Tell Windows (Explorer, new terminals) that the variables changed.
+    HWND_BROADCAST, WM_SETTINGCHANGE, SMTO_ABORTIFHUNG = 0xFFFF, 0x001A, 0x0002
+    ctypes.windll.user32.SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0,
+                                             "Environment", SMTO_ABORTIFHUNG, 2000, None)
+    if key:
+        os.environ[KEY_NAME] = key        # this program can use it straight away
+    else:
+        os.environ.pop(KEY_NAME, None)
+
+
+def test_api_key(key):
+    """Ask API.Bible about the NASB95 (one API call). Returns its name, or
+    raises bible_refs.SourceError with a message for the user."""
+    from verse_referencer import bible_refs
+    source = bible_refs.ApiBibleSource(key.strip(), NASB95_ID)
+    data = source._get(f"/bibles/{NASB95_ID}")["data"]
+    return data.get("nameLocal") or data.get("name") or NASB95_ID
+
+
+def mask(key):
+    """A key shown safely: only its last 4 characters."""
+    return "•" * 8 + key[-4:] if len(key) > 8 else "•" * len(key)
+
+
+# --------------------------------------------------------------------------
+# The program's folder
+# --------------------------------------------------------------------------
+
+def folder_writable(folder=ROOT):
+    """(True, message) if settings, highlights and notes can be saved here."""
+    try:
+        fd, path = tempfile.mkstemp(dir=folder, prefix=".write_test_")
+        os.close(fd)
+        os.remove(path)
+        return True, "Settings and highlights can be saved here."
+    except OSError as e:
+        return False, (f"This folder can't be written to ({e.strerror}), so settings and "
+                       "highlights won't be saved. Move the program to a folder of your "
+                       "own, such as Documents.")
+
+
+# --------------------------------------------------------------------------
+# When to show the Setup window
+# --------------------------------------------------------------------------
+
+def needs_setup(settings):
+    """True the first time, and whenever the database is missing."""
+    return not settings.get(SETTING_DONE) or not database_ok()[0]
+
+
+def finish(settings):
+    """Remember that setup was done. Without a key, start the Verse
+    Referencer on ASV (offline) instead of NASB95."""
+    settings[SETTING_DONE] = True
+    if not api_key() and SETTING_TRANSLATION not in settings:
+        settings[SETTING_TRANSLATION] = "ASV"

@@ -1,0 +1,14 @@
+Greek Analysis Tool - data notice
+
+The Greek text, English translations, Strong's numbers, glosses and grammar in this
+program come from:
+
+  Translators Amalgamated Greek NT (TAGNT) and Translators Expansion of Greek
+  Morphology Codes (TEGMC), by Tyndale House, Cambridge and STEPBible.org.
+  Licensed under Creative Commons Attribution 4.0 (CC BY 4.0).
+  Source: https://STEPBible.github.io/STEPBible-Data/
+
+Changes from the source: the data was reformatted into a database; grammar codes
+were expanded into words using TEGMC; Strong's numbers were simplified (the full
+disambiguated numbers are kept in the "dstrong" column); accent-free search columns
+were added. No words, translations or tags were edited.

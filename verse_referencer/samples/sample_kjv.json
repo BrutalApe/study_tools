@@ -1,0 +1,37 @@
+{
+  "Genesis": {
+    "1": {
+      "1": "In the beginning God created the heaven and the earth.",
+      "2": "And the earth was without form, and void; and darkness was upon the face of the deep. And the Spirit of God moved upon the face of the waters.",
+      "3": "And God said, Let there be light: and there was light."
+    }
+  },
+  "Psalms": {
+    "23": {
+      "1": "The LORD is my shepherd; I shall not want.",
+      "2": "He maketh me to lie down in green pastures: he leadeth me beside the still waters."
+    }
+  },
+  "John": {
+    "3": {
+      "16": "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.",
+      "17": "For God sent not his Son into the world to condemn the world; but that the world through him might be saved."
+    }
+  },
+  "Romans": {
+    "8": {
+      "28": "And we know that all things work together for good to them that love God, to them who are the called according to his purpose.",
+      "31": "What shall we then say to these things? If God be for us, who can be against us?"
+    }
+  },
+  "1 John": {
+    "1": {
+      "9": "If we confess our sins, he is faithful and just to forgive us our sins, and to cleanse us from all unrighteousness."
+    }
+  },
+  "Jude": {
+    "1": {
+      "24": "Now unto him that is able to keep you from falling, and to present you faultless before the presence of his glory with exceeding joy,"
+    }
+  }
+}
