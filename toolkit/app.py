@@ -1,8 +1,8 @@
 """
-app.py - the main window (StudyApp) and the base class for tools (ToolPanel).
+app.py - the main window (ToolApp) and the base class for tools (ToolPanel).
 
 A tool is a ToolPanel subclass. It builds its widgets in build() and never
-creates its own Tk() window or calls mainloop(); StudyApp does that once, and
+creates its own Tk() window or calls mainloop(); ToolApp does that once, and
 decides whether the tool sits in a tab or in its own window.
 """
 
@@ -26,7 +26,7 @@ class ToolPanel(ttk.Frame):
 
     def __init__(self, parent, app):
         super().__init__(parent, padding=8)
-        self.app = app          # the StudyApp: settings, actions, other tools
+        self.app = app          # the ToolApp: settings, actions, other tools
         self.build()
         self.on_theme(themes.current())
 
@@ -73,7 +73,7 @@ class ToolPanel(ttk.Frame):
         self.winfo_toplevel().bind(sequence, handler, add="+")
 
 
-class StudyApp:
+class ToolApp:
     """The main window: a tab per open tool, a Tools menu to open more, and
     shared services (settings, right-click actions, messages between tools)."""
 

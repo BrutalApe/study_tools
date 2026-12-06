@@ -7,8 +7,8 @@ The first time, a Setup window helps install the Greek word database and,
 optionally, an API.Bible key (see first_run/). Tools > Setup... reopens it.
 
 To add a tool: write a ToolPanel subclass (copy template_tool.py from the
-demo_gui folder's toolkit), import it below and add it to TOOLS. The guide
-(TKINTER_GUIDE.md) is in the demo_gui folder too.
+sample_gui folder's toolkit), import it below and add it to TOOLS. The guide
+(TKINTER_GUIDE.md) is in the sample_gui folder too.
 """
 
 import os
@@ -21,7 +21,7 @@ from first_run.window import open_setup
 from greek_analysis_tool.panel import GreekAnalysisPanel
 from highlights.panel import HighlightsPanel
 from notes.panel import NotesPanel
-from toolkit.app import StudyApp
+from toolkit.app import ToolApp
 from toolkit.blocks import show_error
 from verse_referencer.panel import VerseReferencerPanel
 
@@ -61,7 +61,7 @@ def log_errors_without_console():
 
 def main():
     no_console = log_errors_without_console()
-    app = StudyApp("Bible Study", TOOLS,
+    app = ToolApp("Bible Study", TOOLS,
                    menu_items=[("Setup...", lambda: open_setup(app))])
     if no_console:
         def report(exc_type, exc, tb):       # an error inside a button, menu...
