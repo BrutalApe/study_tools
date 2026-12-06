@@ -475,14 +475,27 @@ def debounce(widget, delay_ms, func):
     Useful for "search as you type" without running on every key press:
         refresh_soon = debounce(self, 300, self.refresh)
         my_var.trace_add("write", lambda *a: refresh_soon())
+
+    If the widget is destroyed (its tool closed) before func has run, func
+    is dropped, so it never runs on widgets that are gone.
     """
     pending = [None]
+
+    def run():
+        pending[0] = None
+        func()
 
     def call_later(*_args):
         if pending[0] is not None:
             widget.after_cancel(pending[0])
-        pending[0] = widget.after(delay_ms, func)
+        pending[0] = widget.after(delay_ms, run)
 
+    def cancel(event):
+        if event.widget is widget and pending[0] is not None:
+            widget.after_cancel(pending[0])
+            pending[0] = None
+
+    widget.bind("<Destroy>", cancel, add="+")
     return call_later
 
 
